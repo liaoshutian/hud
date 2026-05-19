@@ -7,6 +7,8 @@ HUD provides two local tools:
 
 Runtime files live in `/tmp/hud`. User logs live in `~/.hud`.
 
+The EdgeOne Pages website source lives in `website/`.
+
 ## Development
 
 ```bash

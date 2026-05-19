@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="HUD 是一个 macOS 本地工具，用 hud CLI 启动 coding TUI，并在透明桌面 HUD 中查看所有 agent session 的状态和最新有效输出。"
+    />
+    <title>HUD - macOS Coding Agent HUD</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main>
+      <section class="hero">
+        <div class="hero__media" aria-hidden="true">
+          <div class="terminal">
+            <div class="traffic"><span></span><span></span><span></span></div>
+            <div class="terminal__body">
+              <p class="muted">$ hud claude --resume 3e4bfdac</p>
+              <p><span class="dot dot--work"></span>Bash(npm run dev &amp;&amp; uv run pytest)</p>
+              <p class="muted">✓ Edit ×11 | ✓ Read ×4 | ✓ Bash ×3</p>
+              <p>● BOE 发布完成。online 发布命令备用。</p>
+            </div>
+          </div>
+          <div class="hud-card">
+            <div class="hud-row">
+              <div class="icon">C</div>
+              <div class="content">
+                <div class="meta"><span>claude@hud</span><strong>已完成</strong></div>
+                <div class="body">BOE 发布完成。版本 0.0.10，online 发布命令已准备。</div>
+              </div>
+            </div>
+            <div class="hud-row">
+              <div class="icon icon--t">T</div>
+              <div class="content">
+                <div class="meta"><span>traecli@vne</span><strong class="need">需处理问题</strong></div>
+                <div class="body">Do you want to proceed? 1. Yes 2. Always allow 3. No</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="hero__copy">
+          <p class="eyebrow">macOS local agent monitor</p>
+          <h1>HUD</h1>
+          <p class="lead">
+            用一个透明桌面浮窗看住所有 coding TUI：Claude、Trae CLI、coco 或任意 shell alias。
+            不抢终端输入，只展示最新有效内容和当前状态。
+          </p>
+          <div class="actions">
+            <a href="#install">开始使用</a>
+            <a href="https://github.com/liaoshutian/hud">GitHub</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="grid grid--three">
+          <article>
+            <h2>CLI 仍是主入口</h2>
+            <p>继续在原终端里工作，`hud` 只包一层 PTY，记录 session、原始输出和来源 App。</p>
+          </article>
+          <article>
+            <h2>Server 负责解析</h2>
+            <p>`hud-server` 维护 terminal replay 和状态判断，升级 parser 后只需 `hud server restart`。</p>
+          </article>
+          <article>
+            <h2>UI 只做展示</h2>
+            <p>SwiftUI 读取 display registry，支持透明模式、亮暗色、点击跳回来源 App。</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="install">
+        <div class="section__head">
+          <h2>安装与运行</h2>
+          <p>Python CLI 使用 uv 安装，macOS HUD UI 使用 Swift 构建。</p>
+        </div>
+        <div class="code-grid">
+          <pre><code>uv sync
+uv tool install -e . --force
+uv tool update-shell</code></pre>
+          <pre><code>scripts/build-app.sh
+open dist/hud-ui.app</code></pre>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section__head">
+          <h2>常用命令</h2>
+          <p>非内置命令都会作为外部 TUI 处理，alias 和函数也可以通过交互 shell 解析。</p>
+        </div>
+        <div class="commands">
+          <code>hud claude --resume &lt;id&gt;</code>
+          <code>hud traecli</code>
+          <code>hud Claude</code>
+          <code>hud ttadk ...</code>
+          <code>hud list --json</code>
+          <code>hud server restart</code>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section__head">
+          <h2>状态识别</h2>
+          <p>HUD 会优先展示对用户有行动价值的内容，而不是 spinner、thinking 或终端重绘残片。</p>
+        </div>
+        <div class="status-list">
+          <div><span>新</span>session 已创建，还没有稳定输出。</div>
+          <div><span>工作中</span>正在执行命令、读取文件或生成改动。</div>
+          <div><span>已完成</span>出现总结、recap、完成提示或最终结果。</div>
+          <div><span>需处理问题</span>出现确认框、权限选择、错误或需要用户输入。</div>
+          <div><span>停止</span>进程已退出或 session 过期。</div>
+        </div>
+      </section>
+
+      <section class="section architecture">
+        <div class="section__head">
+          <h2>本地架构</h2>
+          <p>所有数据保存在本机，UI 不依赖 Python runtime，也不接管 TUI 输入。</p>
+        </div>
+        <div class="flow">
+          <div>hud CLI</div>
+          <span></span>
+          <div>PTY raw snapshot</div>
+          <span></span>
+          <div>hud-server parser</div>
+          <span></span>
+          <div>hud-ui</div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
