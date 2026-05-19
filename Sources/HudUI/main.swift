@@ -838,6 +838,131 @@ final class TrackingCursorView: NSView {
     }
 }
 
+enum CliInstallStatus {
+    case bundledCliMissing
+    case installed
+    case notInstalled
+    case pointsElsewhere(String)
+
+    var menuTitle: String {
+        switch self {
+        case .bundledCliMissing:
+            return "命令行工具：当前 App 未内置"
+        case .installed:
+            return "命令行工具：已安装"
+        case .notInstalled:
+            return "命令行工具：未安装"
+        case .pointsElsewhere:
+            return "命令行工具：指向其他位置"
+        }
+    }
+}
+
+@MainActor
+final class CliInstaller {
+    private let linkPath = "/usr/local/bin/hud"
+    private let promptedKey = "hud.cliInstallPrompted"
+
+    var bundledCliPath: String? {
+        guard let resourceURL = Bundle.main.resourceURL else { return nil }
+        let url = resourceURL.appendingPathComponent("hud")
+        return FileManager.default.isExecutableFile(atPath: url.path) ? url.path : nil
+    }
+
+    func status() -> CliInstallStatus {
+        guard let bundledCliPath else {
+            return .bundledCliMissing
+        }
+        guard FileManager.default.fileExists(atPath: linkPath) else {
+            return .notInstalled
+        }
+        do {
+            let destination = try FileManager.default.destinationOfSymbolicLink(atPath: linkPath)
+            let resolved = URL(fileURLWithPath: destination, relativeTo: URL(fileURLWithPath: linkPath).deletingLastPathComponent())
+                .standardizedFileURL
+                .path
+            let bundled = URL(fileURLWithPath: bundledCliPath).standardizedFileURL.path
+            return resolved == bundled ? .installed : .pointsElsewhere(resolved)
+        } catch {
+            return .pointsElsewhere(linkPath)
+        }
+    }
+
+    func promptInstallIfNeeded() {
+        guard bundledCliPath != nil else { return }
+        guard case .installed = status() else {
+            if !UserDefaults.standard.bool(forKey: promptedKey) {
+                UserDefaults.standard.set(true, forKey: promptedKey)
+                let alert = NSAlert()
+                alert.messageText = "安装 HUD 命令行工具？"
+                alert.informativeText = "这会创建 /usr/local/bin/hud，指向当前 HUD.app 内置的 CLI。之后你可以在终端直接运行 hud claude。"
+                alert.addButton(withTitle: "安装")
+                alert.addButton(withTitle: "稍后")
+                if alert.runModal() == .alertFirstButtonReturn {
+                    install()
+                }
+            }
+            return
+        }
+    }
+
+    @discardableResult
+    func install() -> Bool {
+        guard let bundledCliPath else {
+            showResult(title: "无法安装", message: "当前 App bundle 没有内置 hud CLI。请使用 release 版本的 HUD.app。")
+            return false
+        }
+        let success = runPrivilegedShell(
+            script: "mkdir -p /usr/local/bin && ln -sf ",
+            arguments: [bundledCliPath, linkPath]
+        )
+        showResult(
+            title: success ? "命令行工具已安装" : "安装失败",
+            message: success ? "/usr/local/bin/hud 已指向当前 HUD.app。" : "没有完成 /usr/local/bin/hud 的创建。"
+        )
+        return success
+    }
+
+    @discardableResult
+    func uninstall() -> Bool {
+        let success = runPrivilegedShell(script: "rm -f ", arguments: [linkPath])
+        showResult(
+            title: success ? "命令行工具已卸载" : "卸载失败",
+            message: success ? "已删除 /usr/local/bin/hud。" : "没有完成 /usr/local/bin/hud 的删除。"
+        )
+        return success
+    }
+
+    private func runPrivilegedShell(script: String, arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = [
+            "-e", "on run argv",
+            "-e", "set commandText to \"\(script)\"",
+            "-e", "repeat with arg in argv",
+            "-e", "set commandText to commandText & quoted form of (arg as text) & \" \"",
+            "-e", "end repeat",
+            "-e", "do shell script commandText with administrator privileges",
+            "-e", "end run"
+        ] + arguments
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
+
+    private func showResult(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "好")
+        alert.runModal()
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var settings: HudSettings
 
@@ -976,9 +1101,13 @@ final class HudPanelController {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = SessionStore()
     private let settings = HudSettings()
+    private let cliInstaller = CliInstaller()
     private var panelController: HudPanelController?
     private var settingsWindowController: SettingsWindowController?
     private var statusItem: NSStatusItem?
+    private var cliStatusItem: NSMenuItem?
+    private var installCliItem: NSMenuItem?
+    private var uninstallCliItem: NSMenuItem?
     private var systemAppearanceItem: NSMenuItem?
     private var lightAppearanceItem: NSMenuItem?
     private var darkAppearanceItem: NSMenuItem?
@@ -1000,6 +1129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configureMenuBar()
         store.start()
         panelController.show()
+        cliInstaller.promptInstallIfNeeded()
     }
 
     private func configureMenuBar() {
@@ -1010,12 +1140,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem(title: "刷新", action: #selector(refresh), keyEquivalent: "r"))
         menu.addItem(menuItem(title: "设置…", action: #selector(showSettings), keyEquivalent: ","))
         menu.addItem(.separator())
+        cliStatusItem = NSMenuItem(title: "命令行工具：检查中", action: nil, keyEquivalent: "")
+        cliStatusItem?.isEnabled = false
+        menu.addItem(cliStatusItem!)
+        installCliItem = menuItem(title: "安装命令行工具", action: #selector(installCli))
+        uninstallCliItem = menuItem(title: "卸载命令行工具", action: #selector(uninstallCli))
+        menu.addItem(installCliItem!)
+        menu.addItem(uninstallCliItem!)
+        menu.addItem(.separator())
         menu.addItem(appearanceMenuItem())
         menu.addItem(.separator())
         menu.addItem(menuItem(title: "退出", action: #selector(quit), keyEquivalent: "q"))
         item.menu = menu
         statusItem = item
         updateAppearanceMenuState()
+        updateCliMenuState()
     }
 
     private func menuItem(title: String, action: Selector, keyEquivalent: String = "") -> NSMenuItem {
@@ -1049,6 +1188,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         darkAppearanceItem?.state = settings.appearanceMode == .dark ? .on : .off
     }
 
+    private func updateCliMenuState() {
+        let status = cliInstaller.status()
+        cliStatusItem?.title = status.menuTitle
+        switch status {
+        case .bundledCliMissing:
+            installCliItem?.isEnabled = false
+            uninstallCliItem?.isEnabled = false
+        case .installed:
+            installCliItem?.isEnabled = false
+            uninstallCliItem?.isEnabled = true
+        case .notInstalled:
+            installCliItem?.isEnabled = true
+            uninstallCliItem?.isEnabled = false
+        case .pointsElsewhere:
+            installCliItem?.isEnabled = true
+            uninstallCliItem?.isEnabled = false
+        }
+    }
+
     @objc private func showHud() {
         panelController?.show()
     }
@@ -1071,6 +1229,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func useDarkAppearance() {
         setAppearance(.dark)
+    }
+
+    @objc private func installCli() {
+        _ = cliInstaller.install()
+        updateCliMenuState()
+    }
+
+    @objc private func uninstallCli() {
+        _ = cliInstaller.uninstall()
+        updateCliMenuState()
     }
 
     @objc private func quit() {

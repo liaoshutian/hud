@@ -6,7 +6,10 @@ requires-python = ">=3.10"
 dependencies = ["pyte>=0.8.2"]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "pyinstaller>=6.20.0",
+    "pytest",
+]
 
 [build-system]
 requires = ["hatchling"]

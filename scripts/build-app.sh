@@ -3,9 +3,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG="${1:-debug}"
-APP_DIR="$ROOT/dist/hud-ui.app"
+APP_DIR="$ROOT/dist/HUD.app"
 CONTENTS="$APP_DIR/Contents"
 MACOS="$CONTENTS/MacOS"
+RESOURCES="$CONTENTS/Resources"
 
 BUILD_ARGS=(--package-path "$ROOT")
 if [ "$CONFIG" = "release" ]; then
@@ -18,19 +19,31 @@ fi
 swift build "${BUILD_ARGS[@]}"
 
 rm -rf "$APP_DIR"
-mkdir -p "$MACOS"
-cp "$ROOT/.build/$CONFIG/hud-ui" "$MACOS/hud-ui"
+mkdir -p "$MACOS" "$RESOURCES"
+cp "$ROOT/.build/$CONFIG/hud-ui" "$MACOS/HUD"
+
+if [ "$CONFIG" = "release" ]; then
+  uv run pyinstaller \
+    --clean \
+    --onefile \
+    --name hud \
+    --distpath "$RESOURCES" \
+    --workpath "$ROOT/.build/pyinstaller" \
+    --specpath "$ROOT/.build/pyinstaller" \
+    "$ROOT/scripts/hud_pyinstaller_entry.py"
+fi
+
 cat > "$CONTENTS/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key>
-  <string>hud-ui</string>
+  <string>HUD</string>
   <key>CFBundleIdentifier</key>
-  <string>dev.hud.ui</string>
+  <string>dev.agent-hud.HUD</string>
   <key>CFBundleName</key>
-  <string>hud-ui</string>
+  <string>HUD</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

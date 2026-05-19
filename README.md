@@ -22,7 +22,7 @@ Or run:
 scripts/install-dev.sh
 ```
 
-Install the CLI globally with uv:
+Install the CLI globally in development mode with uv:
 
 ```bash
 uv tool install -e . --force
@@ -56,19 +56,40 @@ uv run hud run --tool traecli --name fake -- python3 -c "print('hello')"
 
 Use `--capture` when collecting samples for HUD display tuning. It records PTY traffic, stdin, snapshot decisions, selected `latestText`, and `activityStatus` as JSONL under `~/.hud/captures/<session-id>.jsonl`. The path is also exposed as `captureLogPath` in `hud list --json`.
 
-## UI
+## App
 
-Build output:
+Development build output:
 
 ```bash
 .build/debug/hud-ui
 ```
 
-Create a local app bundle:
+Create a local debug app bundle:
 
 ```bash
 scripts/build-app.sh
-open dist/hud-ui.app
+open dist/HUD.app
+```
+
+Create a release app bundle with an embedded `hud` CLI:
+
+```bash
+scripts/build-app.sh release
+open dist/HUD.app
+```
+
+Create a release zip:
+
+```bash
+scripts/package-release.sh
+```
+
+The release app follows the Ollama-style install flow: `HUD.app` contains `Contents/Resources/hud`, and the app can install `/usr/local/bin/hud` as a symlink to that bundled CLI. Development mode can continue using `uv tool install -e . --force`.
+
+Release artifact:
+
+```bash
+dist/HUD-0.1.0-macos.zip
 ```
 
 The parser server polls `/tmp/hud/registry.json`, reads per-session raw PTY snapshots, and writes `/tmp/hud/display_registry.json`. The UI reads that display registry, shows one row per non-stale session, and activates the recorded originating macOS app when a row is clicked.

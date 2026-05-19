@@ -112,9 +112,12 @@ def _app_from_command(command: str) -> tuple[str | None, str | None]:
 
 
 def open_hud_ui() -> int:
-    """Best-effort launch/focus of hud-ui."""
+    """Best-effort launch/focus of HUD.app."""
     if shutil.which("hud-ui"):
         return subprocess.call(["hud-ui"])
     if shutil.which("open"):
-        return subprocess.call(["open", "-a", "hud-ui"])
+        for app_name in ("HUD", "hud-ui"):
+            result = subprocess.call(["open", "-a", app_name])
+            if result == 0:
+                return 0
     return 1
